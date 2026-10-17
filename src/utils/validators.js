@@ -27,8 +27,10 @@ export const validateSubUrl = (url) => {
  * @returns {boolean} 验证结果
  */
 export const validateForm = (form) => {
-  if (!form || !form.sourceSubUrl?.trim() || !form.clientType?.trim()) {
-    return false
-  }
-  return true
+  return (
+    typeof form?.sourceSubUrl === 'string' &&
+    form.sourceSubUrl.trim() !== '' &&
+    typeof form.clientType === 'string' &&
+    form.clientType.trim() !== ''
+  )
 }

@@ -3,25 +3,25 @@
     <el-row style="margin-top: 10px">
       <el-col>
         <el-card>
-          <div slot="header">
+          <template #header>
             在线订阅转换
             <svg-icon icon-class="github" style="margin-left: 20px" @click="goToProject" />
 
             <div style="display: inline-block; position: absolute; right: 20px">
               {{ backendVersion }}
             </div>
-          </div>
+          </template>
           <el-container>
             <el-form :model="form" label-width="140px" label-position="left" style="width: 100%">
               <el-form-item label="模式设置:">
-                <el-radio v-model="advanced" label="1">基础模式</el-radio>
-                <el-radio v-model="advanced" label="2">进阶模式</el-radio>
+                <el-radio v-model="advanced" value="1">基础模式</el-radio>
+                <el-radio v-model="advanced" value="2">进阶模式</el-radio>
               </el-form-item>
               <el-form-item label="订阅链接:">
                 <el-input
                   v-model="form.sourceSubUrl"
                   type="textarea"
-                  rows="3"
+                  :rows="3"
                   placeholder="支持订阅或ss/ssr/vmess链接，多个链接每行一个或用 | 分隔"
                   @blur="saveSubUrl"
                 />
@@ -39,7 +39,7 @@
 
               <div v-if="advanced === '2'">
                 <el-form-item label="后端地址:">
-                  <el-row type="flex">
+                  <el-row class="options-row">
                     <el-col>
                       <el-select
                         v-model="form.customBackend"
@@ -54,12 +54,12 @@
                           :key="item.value"
                           :label="item.label"
                           :value="item.value"
-                        ></el-option>
+                        />
                       </el-select>
                     </el-col>
-                    <el-button style="margin-left: 10px" @click="gotoGayhub" icon="el-icon-link">
-                      前往项目仓库
-                    </el-button>
+                    <div style="margin-left: 10px">
+                      <el-button @click="gotoGayhub" :icon="Link">前往项目仓库</el-button>
+                    </div>
                   </el-row>
                 </el-form-item>
                 <el-form-item label="远程配置:">
@@ -82,9 +82,6 @@
                         :value="item.value"
                       ></el-option>
                     </el-option-group>
-                    <el-button slot="append" @click="gotoRemoteConfig" icon="el-icon-link"
-                      >配置示例</el-button
-                    >
                   </el-select>
                 </el-form-item>
                 <el-form-item label="Include:">
@@ -116,85 +113,90 @@
                       :key="item.label"
                       :label="item.label"
                       :value="item.value"
-                    ></el-option>
+                    />
                   </el-select>
                 </el-form-item>
 
                 <el-form-item v-for="(param, i) in customParams" :key="i">
-                  <el-input slot="label" v-model="param.name" placeholder="自定义参数名">
-                    <div slot="suffix" style="width: 10px">:</div>
-                  </el-input>
+                  <template #label>
+                    <el-input v-model="param.name" placeholder="自定义参数名">
+                      <template #suffix>
+                        <div style="width: 10px">:</div>
+                      </template>
+                    </el-input>
+                  </template>
                   <el-input v-model="param.value" placeholder="自定义参数内容">
-                    <el-button
-                      slot="suffix"
-                      type="text"
-                      icon="el-icon-delete"
-                      style="margin-right: 5px"
-                      @click="customParams.splice(i, 1)"
-                    />
+                    <template #suffix>
+                      <el-button
+                        link
+                        :icon="Delete"
+                        style="margin-right: 5px"
+                        @click="customParams.splice(i, 1)"
+                      />
+                    </template>
                   </el-input>
                 </el-form-item>
 
                 <el-form-item label-width="0px">
-                  <el-row type="flex">
+                  <el-row class="options-row">
                     <el-col>
-                      <el-checkbox
-                        v-model="form.nodeList"
-                        label="输出为 Node List"
-                        border
-                      ></el-checkbox>
+                      <el-checkbox v-model="form.nodeList" border>输出为 Node List</el-checkbox>
                     </el-col>
-                    <el-popover placement="bottom" v-model="form.extraset">
+                    <el-popover placement="bottom" trigger="click" v-model:visible="form.extraset">
+                      <template #reference>
+                        <el-button>更多选项</el-button>
+                      </template>
                       <el-row>
-                        <el-checkbox v-model="form.emoji" label="Emoji"></el-checkbox>
+                        <el-checkbox v-model="form.emoji">Emoji</el-checkbox>
                       </el-row>
                       <el-row>
-                        <el-checkbox v-model="form.scv" label="跳过证书验证"></el-checkbox>
+                        <el-checkbox v-model="form.scv">跳过证书验证</el-checkbox>
                       </el-row>
                       <el-row>
-                        <el-checkbox
-                          v-model="form.udp"
-                          @change="needUdp = true"
-                          label="启用 UDP"
-                        ></el-checkbox>
+                        <el-checkbox :model-value="form.udp === true" @change="form.udp = $event"
+                          >启用 UDP</el-checkbox
+                        >
                       </el-row>
                       <el-row>
-                        <el-checkbox v-model="form.appendType" label="节点类型"></el-checkbox>
+                        <el-checkbox v-model="form.appendType">节点类型</el-checkbox>
                       </el-row>
                       <el-row>
-                        <el-checkbox v-model="form.sort" label="排序节点"></el-checkbox>
+                        <el-checkbox v-model="form.sort">排序节点</el-checkbox>
                       </el-row>
                       <el-row>
-                        <el-checkbox v-model="form.fdn" label="过滤非法节点"></el-checkbox>
+                        <el-checkbox v-model="form.fdn">过滤非法节点</el-checkbox>
                       </el-row>
                       <el-row>
-                        <el-checkbox v-model="form.expand" label="规则展开"></el-checkbox>
+                        <el-checkbox v-model="form.expand">规则展开</el-checkbox>
                       </el-row>
-                      <el-button slot="reference">更多选项</el-button>
                     </el-popover>
-                    <el-popover placement="bottom" style="margin-left: 10px">
+                    <el-popover placement="bottom" trigger="click">
+                      <template #reference>
+                        <el-button style="margin-left: 10px">定制功能</el-button>
+                      </template>
                       <el-row>
-                        <el-checkbox v-model="form.tpl.surge.doh" label="Surge.DoH"></el-checkbox>
+                        <el-checkbox v-model="form.tpl.surge.doh">Surge.DoH</el-checkbox>
                       </el-row>
                       <el-row>
-                        <el-checkbox v-model="form.tpl.clash.doh" label="Clash.DoH"></el-checkbox>
+                        <el-checkbox v-model="form.tpl.clash.doh">Clash.DoH</el-checkbox>
                       </el-row>
                       <el-row>
-                        <el-checkbox v-model="form.insert" label="网易云"></el-checkbox>
+                        <el-checkbox v-model="form.insert">网易云</el-checkbox>
                       </el-row>
-                      <el-button slot="reference">定制功能</el-button>
                     </el-popover>
                     <el-popover placement="top-end" title="添加自定义转换参数" trigger="hover">
+                      <template #reference>
+                        <el-button @click="addCustomParam" style="margin-left: 10px">
+                          <el-icon><Plus /></el-icon>
+                        </el-button>
+                      </template>
                       <el-link
                         type="primary"
                         :href="subDocAdvanced"
                         target="_blank"
-                        icon="el-icon-info"
+                        :icon="InfoFilled"
                         >参考文档</el-link
                       >
-                      <el-button slot="reference" @click="addCustomParam" style="margin-left: 10px">
-                        <i class="el-icon-plus"></i>
-                      </el-button>
                     </el-popover>
                   </el-row>
                 </el-form-item>
@@ -203,36 +205,30 @@
               <div style="margin-top: 50px"></div>
 
               <el-divider content-position="center">
-                <i class="el-icon-magic-stick"></i>
+                <el-icon><MagicStick /></el-icon>
               </el-divider>
 
               <el-form-item label="定制订阅:">
-                <el-input class="copy-content" disabled v-model="customSubUrl">
-                  <el-button
-                    slot="append"
-                    v-clipboard:copy="customSubUrl"
-                    v-clipboard:success="onCopy"
-                    ref="copy-btn"
-                    icon="el-icon-document-copy"
-                    >复制</el-button
-                  >
+                <el-input class="copy-content" disabled :model-value="customSubUrl">
+                  <template #append>
+                    <el-button :icon="DocumentCopy" @click="copyToClipboard(customSubUrl)"
+                      >复制</el-button
+                    >
+                  </template>
                 </el-input>
               </el-form-item>
               <el-form-item label="订阅短链:">
-                <el-input class="copy-content" disabled v-model="curtomShortSubUrl">
-                  <el-button
-                    slot="append"
-                    v-clipboard:copy="curtomShortSubUrl"
-                    v-clipboard:success="onCopy"
-                    ref="copy-btn"
-                    icon="el-icon-document-copy"
-                    >复制</el-button
-                  >
+                <el-input class="copy-content" disabled :model-value="curtomShortSubUrl">
+                  <template #append>
+                    <el-button :icon="DocumentCopy" @click="copyToClipboard(curtomShortSubUrl)"
+                      >复制</el-button
+                    >
+                  </template>
                 </el-input>
               </el-form-item>
 
               <!-- 操作按钮组 -->
-              <el-form-item label-width="0px" style="margin-top: 40px; text-align: center">
+              <el-form-item class="actions-row" label-width="0px" style="margin-top: 40px">
                 <el-button
                   :style="buttonStyle"
                   type="danger"
@@ -252,12 +248,12 @@
                 </el-button>
               </el-form-item>
 
-              <el-form-item label-width="0px" style="text-align: center">
+              <el-form-item class="actions-row" label-width="0px">
                 <el-button
                   :style="buttonStyle"
                   type="primary"
                   @click="dialogUploadConfigVisible = true"
-                  icon="el-icon-upload"
+                  :icon="UploadFilled"
                   :loading="loading"
                 >
                   上传配置
@@ -266,19 +262,19 @@
                   :style="buttonStyle"
                   type="primary"
                   @click="clashInstall"
-                  icon="el-icon-connection"
+                  :icon="Connection"
                   :disabled="!canImportClash"
                 >
                   一键导入 Clash
                 </el-button>
               </el-form-item>
 
-              <el-form-item label-width="0px" style="text-align: center">
+              <el-form-item class="actions-row" label-width="0px">
                 <el-button
                   :style="{ width: '290px' }"
                   type="primary"
                   @click="dialogLoadConfigVisible = true"
-                  icon="el-icon-copy-document"
+                  :icon="CopyDocument"
                   :loading="loading"
                 >
                   从 URL 解析
@@ -292,18 +288,19 @@
 
     <!-- 配置上传对话框 -->
     <ConfigUploadDialog
-      :visible="dialogUploadConfigVisible"
+      v-model:visible="dialogUploadConfigVisible"
       :upload-config="uploadConfig"
-      :loading="loading"
+      :result-url="uploadResultUrl"
+      :loading="uploading"
       @cancel="handleUploadCancel"
       @confirm="handleConfigUpload"
     />
 
     <!-- URL解析对话框 -->
     <UrlParseDialog
-      :visible="dialogLoadConfigVisible"
+      v-model:visible="dialogLoadConfigVisible"
       :load-config="loadConfig"
-      :loading="loading"
+      :loading="parsing"
       @cancel="handleLoadCancel"
       @confirm="handleUrlParse"
     />
@@ -311,6 +308,19 @@
 </template>
 
 <script>
+import { h } from 'vue'
+import {
+  Connection,
+  CopyDocument,
+  Delete,
+  DocumentCopy,
+  InfoFilled,
+  Link,
+  MagicStick,
+  Plus,
+  UploadFilled
+} from '@element-plus/icons-vue'
+
 // 导入配置
 import { CONSTANTS } from '@/config/constants'
 import { BACKEND_OPTIONS } from '@/config/backend-options'
@@ -325,11 +335,12 @@ import {
   saveSubUrl as saveSubscriptionUrl
 } from '@/composables/useSubscriptionForm'
 import { useSubscription } from '@/composables/useSubscription'
-import { useUrlParser } from '@/composables/useUrlParser'
+import { useGeneratedLinks } from '@/composables/useGeneratedLinks'
 
 // 导入工具函数
-import { processSubUrl } from '@/utils/formatters'
 import { getLocalStorageItem } from '@/utils/storage'
+import { copyText } from '@/utils/clipboard'
+import { formatErrorMessage } from '@/utils/formatters'
 
 // 导入服务
 import { BackendService } from '@/services/backendService'
@@ -344,7 +355,9 @@ export default {
   name: 'Subconverter',
   components: {
     ConfigUploadDialog,
-    UrlParseDialog
+    UrlParseDialog,
+    MagicStick,
+    Plus
   },
   data() {
     const subscriptionForm = useSubscriptionForm()
@@ -360,12 +373,14 @@ export default {
 
       // 状态
       backendVersion: '',
-      loading: false,
-      curtomShortSubUrl: '',
+      generatedLinks: useGeneratedLinks(),
+      uploading: false,
+      parsing: false,
       dialogUploadConfigVisible: false,
       loadConfig: '',
       dialogLoadConfigVisible: false,
       uploadConfig: '',
+      uploadResultUrl: '',
       subDocAdvanced: CONSTANTS.DOC_ADVANCED,
 
       // 是否为 PC 端
@@ -376,6 +391,35 @@ export default {
     }
   },
   computed: {
+    // 图标组件经 computed 暴露，避免放入 data 被转换为响应式对象
+    Connection() {
+      return Connection
+    },
+
+    CopyDocument() {
+      return CopyDocument
+    },
+
+    Delete() {
+      return Delete
+    },
+
+    DocumentCopy() {
+      return DocumentCopy
+    },
+
+    InfoFilled() {
+      return InfoFilled
+    },
+
+    Link() {
+      return Link
+    },
+
+    UploadFilled() {
+      return UploadFilled
+    },
+
     // 按钮统一样式
     buttonStyle() {
       return { width: '140px' }
@@ -393,12 +437,23 @@ export default {
       return this.customSubUrl.length > 0
     },
 
-    processedSubUrl() {
-      return processSubUrl(this.form.sourceSubUrl)
+    customSubUrl() {
+      return this.generatedLinks.longUrl
     },
 
-    currentBackend() {
-      return this.form.customBackend || CONSTANTS.DEFAULT_BACKEND
+    curtomShortSubUrl() {
+      return this.generatedLinks.shortUrl
+    },
+
+    loading() {
+      return this.uploading || this.parsing || this.generatedLinks.pending
+    }
+  },
+  watch: {
+    dialogUploadConfigVisible(visible) {
+      if (!visible) {
+        this.uploadResultUrl = ''
+      }
     }
   },
   created() {
@@ -422,12 +477,23 @@ export default {
       this.notify()
     }, 1000)
   },
-  beforeDestroy() {
+  beforeUnmount() {
     clearTimeout(this.notifyTimer)
   },
   methods: {
-    onCopy() {
-      this.$message.success('Copied!')
+    async copyToClipboard(text, successMessage = 'Copied!') {
+      if (!text) {
+        return false
+      }
+
+      const copied = await copyText(text)
+      if (copied) {
+        this.$message.success(successMessage)
+      } else {
+        this.$message.error('复制失败，请手动选中链接复制')
+      }
+
+      return copied
     },
 
     goToProject() {
@@ -438,134 +504,117 @@ export default {
       window.open(CONSTANTS.BACKEND_RELEASE)
     },
 
-    gotoRemoteConfig() {
-      window.open(CONSTANTS.REMOTE_CONFIG_SAMPLE)
-    },
-
     clashInstall() {
       if (this.customSubUrl === '') {
         this.$message.error('请先填写必填项，生成订阅链接')
         return false
       }
 
-      const url = 'clash://install-config?url='
-      window.open(
-        url +
-          encodeURIComponent(
-            this.curtomShortSubUrl !== '' ? this.curtomShortSubUrl : this.customSubUrl
-          )
-      )
+      window.open('clash://install-config?url=' + encodeURIComponent(this.generatedLinks.importUrl))
     },
 
     makeUrlClick() {
-      const url = this.makeUrl(
-        this.form,
-        this.advanced,
-        this.processedSubUrl,
-        this.currentBackend,
-        this.customParams,
-        this.needUdp
-      )
+      const url = this.makeUrl(this.form, this.advanced, this.customParams)
       if (url) {
-        this.customSubUrl = url
-        this.$copyText(this.customSubUrl)
-        this.$message.success('定制订阅已复制到剪贴板')
+        this.generatedLinks.setLongUrl(url)
+        this.copyToClipboard(this.customSubUrl, '定制订阅已复制到剪贴板')
       } else {
         this.$message.error('订阅链接与客户端为必填项')
       }
     },
 
-    makeShortUrlClick() {
+    async makeShortUrlClick() {
       if (this.customSubUrl === '') {
         this.$message.warning('请先生成订阅链接，再获取对应短链接')
         return false
       }
-
-      this.loading = true
-
-      ShortUrlService.generateShortUrl(this.$axios, this.customSubUrl)
-        .then((shortUrl) => {
-          this.curtomShortSubUrl = shortUrl
-          this.$copyText(shortUrl)
-          this.$message.success('短链接已复制到剪贴板')
-        })
-        .catch((error) => {
-          this.$message.error('短链接获取失败：' + error.message)
-        })
-        .finally(() => {
-          this.loading = false
-        })
+      try {
+        const shortUrl = await this.generatedLinks.shorten((url) =>
+          ShortUrlService.generateShortUrl(this.$axios, url)
+        )
+        if (shortUrl) await this.copyToClipboard(shortUrl, '短链接已复制到剪贴板')
+      } catch (error) {
+        this.$message.error('短链接获取失败：' + formatErrorMessage(error))
+      }
     },
 
-    confirmUploadConfig() {
-      if (this.uploadConfig === '') {
+    async confirmUploadConfig() {
+      if (this.uploading) return
+      if (this.uploadConfig.trim() === '') {
         this.$message.warning('远程配置不能为空')
         return false
       }
-
-      this.loading = true
-
-      ConfigUploadService.uploadConfig(this.$axios, this.uploadConfig)
-        .then((res) => {
-          const result = ConfigUploadService.handleUploadSuccess(res, this.$copyText, this.$message)
-          if (result.success) {
-            // 自动填充至『表单-远程配置』
-            this.form.remoteConfig = result.url
-            this.$copyText(this.form.remoteConfig)
-            this.dialogUploadConfigVisible = false
-            this.uploadConfig = ''
-          }
-        })
-        .catch((error) => {
-          this.$message.error('远程配置上传失败: ' + error.message)
-        })
-        .finally(() => {
-          this.loading = false
-        })
+      this.uploading = true
+      try {
+        const result = await ConfigUploadService.uploadConfig(
+          this.$axios,
+          this.uploadConfig,
+          copyText
+        )
+        this.form.remoteConfig = result.url
+        if (result.copied) {
+          this.$message.success('远程配置上传成功，配置链接已复制到剪贴板，有效期三个月望知悉')
+          this.dialogUploadConfigVisible = false
+          this.uploadConfig = ''
+          this.uploadResultUrl = ''
+        } else {
+          this.$message.error('复制失败，请手动选中链接复制')
+          this.uploadResultUrl = result.url
+        }
+      } catch (error) {
+        this.$message.error('远程配置上传失败: ' + formatErrorMessage(error))
+      } finally {
+        this.uploading = false
+      }
     },
 
     handleUploadCancel() {
+      if (this.uploading) return
       this.uploadConfig = ''
+      this.uploadResultUrl = ''
       this.dialogUploadConfigVisible = false
     },
 
     handleConfigUpload(configContent) {
+      if (this.uploading) return
       this.uploadConfig = configContent
-      this.confirmUploadConfig()
+      return this.confirmUploadConfig()
     },
 
     handleLoadCancel() {
+      if (this.parsing) return
       this.loadConfig = ''
       this.dialogLoadConfigVisible = false
     },
 
     handleUrlParse(url) {
+      if (this.parsing) return
       this.loadConfig = url
-      this.confirmLoadConfig()
+      return this.confirmLoadConfig()
     },
 
-    confirmLoadConfig() {
-      this.loading = true
-
-      this.parseUrl(
-        this.loadConfig,
-        this.form,
-        this.customParams,
-        () => {
-          this.dialogLoadConfigVisible = false
-          this.loadConfig = ''
-          this.$message.success('长/短链接已成功解析为订阅信息')
-        },
-        (error) => {
-          this.$message.error(error)
+    async confirmLoadConfig() {
+      if (this.parsing) return
+      this.parsing = true
+      try {
+        const url = await ShortUrlService.resolveUrl(this.loadConfig)
+        const result = this.parseUrl(url)
+        if (!result.success) {
+          this.$message.error(result.message)
+          return false
         }
-      )
-        .then(() => {
-          this.loading = false
-        })
-        .catch(() => {
-          this.loading = false
-        })
+        this.form = result.form
+        this.customParams = result.customParams
+        this.dialogLoadConfigVisible = false
+        this.loadConfig = ''
+        this.$message.success('长/短链接已成功解析为订阅信息')
+        return true
+      } catch (error) {
+        this.$message.error(formatErrorMessage(error))
+        return false
+      } finally {
+        this.parsing = false
+      }
     },
 
     async getBackendVersion() {
@@ -573,8 +622,6 @@ export default {
     },
 
     notify() {
-      const h = this.$createElement
-
       this.$notify({
         title: '隐私提示',
         type: 'warning',
@@ -596,8 +643,26 @@ export default {
     },
 
     // 使用 composables
-    ...useSubscription(),
-    ...useUrlParser()
+    ...useSubscription(CONSTANTS.DEFAULT_BACKEND)
   }
 }
 </script>
+
+<style scoped>
+/* el-form-item__content 在 Element Plus 中是 flex 容器，text-align 无法居中按钮 */
+.actions-row :deep(.el-form-item__content) {
+  justify-content: center;
+}
+
+/* el-form-item__content 为 flex 容器，行宽默认由内容撑开，需显式占满 */
+/* 同时覆盖 Element Plus 中 el-row 默认的 flex-wrap: wrap，保持选项与按钮同行 */
+.options-row {
+  width: 100%;
+  flex-wrap: nowrap;
+}
+
+/* 占满剩余空间，将右侧选项按钮推至行尾 */
+.options-row :deep(.el-col) {
+  flex: 1;
+}
+</style>

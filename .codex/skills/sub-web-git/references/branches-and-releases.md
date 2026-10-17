@@ -4,6 +4,8 @@
 
 Keep `master` as an upstream mirror and merge it into `develop` for local development.
 
+Use `develop` as the GitHub default branch. Before pushing `master`, inspect upstream workflow paths and verify they are disabled in the fork. Initially these are `build.yml` and `docker-build-push.yml`; new paths need a fresh review. Disabling a workflow applies across branches, so fork-owned workflows use separate `fork-*.yml` paths. Changing the default branch does not disable Push triggers.
+
 Inspect first:
 
 ```bash
@@ -43,6 +45,7 @@ git fetch --tags origin
 git tag --list "v*" --sort=-version:refname
 Select-String -Path "package.json" -Pattern '"version"'
 yarn lint
+yarn test
 yarn build:subpath
 ```
 
@@ -57,13 +60,15 @@ Apply these rules:
 
 ## Understand Publishing Impact
 
-Treat `.github/workflows/docker-build-push.yml` as authoritative:
+Treat `.github/workflows/fork-release.yml` as authoritative:
 
 - Pushing `vX.Y.Z-rc.N` publishes only versioned Docker Hub and GHCR tags and creates or updates a GitHub prerelease; it does not update `latest`.
 - Pushing `vX.Y.Z` also publishes Docker Hub and GHCR `latest` tags and creates or updates the latest GitHub Release.
 - Releases build multi-architecture images for `linux/amd64` and `linux/arm64`.
 - Releases attach the subpath build archive and SHA256 checksum file.
 - Manual dispatch expects a valid release tag and is suitable for rerunning or repairing publication; do not treat it as permission to invent or move a tag.
+- Dispatch the Chinese-named `发布镜像与版本` workflow from `develop`. The resolved tag SHA must be an ancestor of `origin/develop`; shared quality checks and publishing use that SHA. Tags predating the new check scripts may not pass the new pipeline.
+- `fork-checks.yml` runs frontend, actionlint and Semgrep jobs in parallel. Publishing waits for all of them; the final TG job waits for source validation, checks and publishing, including failures. Missing Telegram secrets or delivery failure does not change the main result.
 - Docker Hub requires `DOCKER_IMAGE`, `DOCKERHUB_USERNAME`, and `DOCKERHUB_PASSWORD`; GHCR uses `GITHUB_TOKEN` with `packages: write`.
 
 Before tag creation or push, state the exact tag, target commit, remote, and whether `latest` will change. Then use the dangerous-operation confirmation template from `SKILL.md`.
@@ -75,6 +80,7 @@ For `.github/workflows/` changes:
 - Read the entire affected workflow before editing.
 - Preserve triggers, permissions, secret names, variable names, image tags, asset names, and checksum behavior unless the user requests a change.
 - Check YAML indentation and embedded Bash independently.
+- Run actionlint and the Semgrep command from `fork-checks.yml`. Generate Vue script copies using `scripts/prepare-semgrep.py` in an empty temporary directory and scan them too; remove local copies after validation. Do not treat generic `.vue` scanning as JavaScript coverage.
 - Verify action version changes against their official repositories when current-version accuracy matters.
 - Explain which behavior can only be verified by GitHub Actions.
 

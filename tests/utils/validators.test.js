@@ -30,6 +30,9 @@ describe('validateSubUrl', () => {
 describe('validateForm', () => {
   it.each([
     undefined,
+    null,
+    { sourceSubUrl: 123, clientType: 'clash' },
+    { sourceSubUrl: 'https://example.com/sub', clientType: {} },
     { sourceSubUrl: '', clientType: 'clash' },
     { sourceSubUrl: '   ', clientType: 'clash' },
     { sourceSubUrl: 'https://example.com/sub', clientType: '   ' }

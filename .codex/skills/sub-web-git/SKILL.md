@@ -1,6 +1,6 @@
 ---
 name: sub-web-git
-description: Repository-specific Git workflow for ADDGM/sub-web. Use when Codex needs to inspect repository state, review diffs, plan or perform commits, manage develop/master branches, synchronize CareyWang/sub-web upstream changes, validate GitHub Actions expectations, choose or publish release tags, or assess risky Git operations in this Vue 2.7 and Vite project.
+description: Repository-specific Git workflow for ADDGM/sub-web. Use when Codex needs to inspect repository state, review diffs, plan or perform commits, manage develop/master branches, synchronize CareyWang/sub-web upstream changes, validate GitHub Actions expectations, choose or publish release tags, or assess risky Git operations in this Vue 3 and Vite project.
 ---
 
 # Sub Web Git
@@ -22,8 +22,9 @@ Read only the reference needed for the current task:
 - Expect `origin` to point to `https://github.com/ADDGM/sub-web.git`.
 - Expect `upstream` to point to `https://github.com/CareyWang/sub-web.git`.
 - Use Yarn with Node `24.x`.
-- Treat `yarn lint` and `yarn build:subpath` as the current CI-equivalent project checks.
-- Treat `.github/workflows/build.yml` and `.github/workflows/docker-build-push.yml` as authoritative when documented behavior differs from the repository.
+- Treat `yarn lint`, `yarn test`, and `yarn build:subpath` as the frontend checks; CI additionally runs actionlint and Semgrep.
+- Treat `.github/workflows/fork-ci.yml`, `fork-checks.yml`, and `fork-release.yml` as authoritative when documented behavior differs from the repository.
+- Keep the GitHub default branch on `develop` and upstream workflows disabled repository-wide. Review new upstream workflow paths before pushing `master`; default-branch selection alone does not prevent their execution.
 - Keep `dist/`, `node_modules/`, `.env.local`, and `.env.*.local` out of commits.
 
 ## Inspect Before Acting

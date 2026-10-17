@@ -11,7 +11,7 @@ const createForm = () => {
 }
 
 describe('useSubscription', () => {
-  const subscription = useSubscription()
+  const subscription = useSubscription('https://backend.example')
 
   it.each([
     ['', ''],
@@ -29,19 +29,13 @@ describe('useSubscription', () => {
     const form = createForm()
     form.sourceSubUrl = '   '
 
-    expect(subscription.makeUrl(form, '1', '', 'https://backend.example', [], true)).toBe('')
+    expect(subscription.makeUrl(form, '1')).toBe('')
   })
 
   it('builds a basic URL without advanced parameters', () => {
     const form = createForm()
-    const result = subscription.makeUrl(
-      form,
-      '1',
-      'https://one.example/sub|vmess://node',
-      'https://backend.example',
-      [],
-      true
-    )
+    form.sourceSubUrl = 'https://one.example/sub|vmess://node'
+    const result = subscription.makeUrl(form, '1')
 
     expect(result).toBe(
       'https://backend.example/sub?target=clash&url=' +
@@ -54,14 +48,8 @@ describe('useSubscription', () => {
     const form = createForm()
     const sourceSubUrl = 'https://one.example/sub\r\nvmess://fake-node\nss://fake-node'
     const processedSubUrl = processSubUrl(sourceSubUrl)
-    const result = subscription.makeUrl(
-      form,
-      '1',
-      processedSubUrl,
-      'https://backend.example',
-      [],
-      true
-    )
+    form.sourceSubUrl = sourceSubUrl
+    const result = subscription.makeUrl(form, '1')
 
     expect(processedSubUrl).toBe('https://one.example/sub|vmess://fake-node|ss://fake-node')
     expect(new URL(result).searchParams.get('url')).toBe(processedSubUrl)
@@ -76,17 +64,10 @@ describe('useSubscription', () => {
     form.userAgent = 'Clash Meta'
     form.tpl.clash.doh = true
 
-    const result = subscription.makeUrl(
-      form,
-      '2',
-      form.sourceSubUrl,
-      'https://backend.example/sub?',
-      [
-        { name: 'x option', value: 'a&b' },
-        { name: '', value: 'ignored' }
-      ],
-      true
-    )
+    const result = subscription.makeUrl(form, '2', [
+      { name: 'x option', value: 'a&b' },
+      { name: '', value: 'ignored' }
+    ])
 
     const url = new URL(result)
     expect(url.searchParams.get('config')).toBe(form.remoteConfig)
@@ -99,18 +80,12 @@ describe('useSubscription', () => {
     expect(url.searchParams.get('x option')).toBe('a&b')
   })
 
-  it('keeps the surge version query contract and omits UDP when disabled', () => {
+  it('keeps the surge version query contract and omits unspecified UDP', () => {
     const form = createForm()
     form.clientType = 'surge&ver=4'
+    form.udp = null
 
-    const result = subscription.makeUrl(
-      form,
-      '2',
-      form.sourceSubUrl,
-      'https://backend.example',
-      [],
-      false
-    )
+    const result = subscription.makeUrl(form, '2')
     const url = new URL(result)
 
     expect(url.searchParams.get('target')).toBe('surge')

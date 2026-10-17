@@ -1,0 +1,58 @@
+name: 持续集成
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: 全部质量检查
+    if: github.repository == 'ADDGM/sub-web' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop')
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/fork-checks.yml
+    with:
+      ref: ${{ github.sha }}
+
+  notify:
+    name: 发送最终 TG 汇总
+    if: ${{ always() && needs.checks.result != 'skipped' && github.repository == 'ADDGM/sub-web' }}
+    needs: checks
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TELEGRAM_TO: ${{ secrets.TELEGRAM_TO }}
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+    steps:
+      - name: 发送 TG 通知
+        if: ${{ env.TELEGRAM_TO != '' && env.TELEGRAM_TOKEN != '' }}
+        continue-on-error: true
+        uses: appleboy/telegram-action@221e6b684967abe813051ee4a37dd61770a83ad3 # v1.0.1
+        with:
+          to: ${{ env.TELEGRAM_TO }}
+          token: ${{ env.TELEGRAM_TOKEN }}
+          format: markdown
+          message: |
+            *sub-web 持续集成汇总*
+
+            *状态*: `${{ needs.checks.result == 'success' && '✅ 全部通过' || needs.checks.result == 'failure' && '❌ 检查失败' || needs.checks.result == 'cancelled' && '⚪ 已取消' || '⚠️ 未完成' }}`
+            *检查范围*: 前端检查、单元测试、子路径构建、actionlint、Semgrep
+            *提交*: [${{ github.sha }}](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
+            *分支*: `${{ github.head_ref || github.ref_name }}`
+            *触发事件*: `${{ github.event_name }}`
+            *运行详情*: [#${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      - name: 记录通知跳过原因
+        if: ${{ env.TELEGRAM_TO == '' || env.TELEGRAM_TOKEN == '' }}
+        run: echo '未配置 TELEGRAM_TO 或 TELEGRAM_TOKEN，跳过 TG 通知。' >> "$GITHUB_STEP_SUMMARY"

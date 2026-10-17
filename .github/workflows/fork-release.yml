@@ -1,4 +1,4 @@
-name: Release Docker Image and GitHub Release
+name: 发布镜像与版本
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag; this workflow does not create tags (for example v0.1.6 or v0.1.6-rc.1)"
+        description: 已有发布标签，例如 v0.1.6 或 v0.1.6-rc.1；不创建或移动标签
         required: true
         type: string
 
@@ -22,27 +22,24 @@ env:
   DOCKER_IMAGE: ${{ vars.DOCKER_IMAGE }}
 
 jobs:
-  build-and-push:
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    permissions:
-      contents: write
-      packages: write
+  source:
+    name: 验证发布来源
+    if: github.repository == 'ADDGM/sub-web' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       prerelease: ${{ steps.release.outputs.prerelease }}
       commit-sha: ${{ steps.source.outputs.commit-sha }}
-      ghcr-image: ${{ steps.docker-meta.outputs.ghcr-image }}
-      dockerhub-digest: ${{ steps.image-digests.outputs.dockerhub-digest }}
-      ghcr-digest: ${{ steps.image-digests.outputs.ghcr-digest }}
 
     steps:
-      - name: Resolve release tag
+      - name: 解析发布标签
         id: release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            TAG="${{ inputs.tag }}"
+            TAG="$INPUT_TAG"
           else
             TAG="${GITHUB_REF_NAME}"
           fi
@@ -60,31 +57,39 @@ jobs:
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Validate Docker image setting
+      - name: 验证镜像仓库配置
         run: |
           test -n "$DOCKER_IMAGE" || {
             echo "请设置仓库变量 DOCKER_IMAGE，例如：yourname/subweb"
             exit 1
           }
 
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - name: 检出发布标签
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ steps.release.outputs.tag }}
+          fetch-depth: 0
 
-      - name: Resolve checked out commit
+      - name: 确认标签提交属于 develop
+        run: |
+          git merge-base --is-ancestor HEAD origin/develop || {
+            echo "发布标签必须指向 develop 已包含的提交"
+            exit 1
+          }
+
+      - name: 记录发布提交
         id: source
         run: |
           COMMIT_SHA="$(git rev-parse HEAD)"
           echo "commit-sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
 
-      - name: Use Node.js 24.x
-        uses: actions/setup-node@v6
+      - name: 配置 Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24.x
           cache: "yarn"
 
-      - name: Validate source version
+      - name: 验证包版本与标签
         env:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
@@ -101,30 +106,70 @@ jobs:
 
           echo "已验证 package.json 版本：${PACKAGE_VERSION}"
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+  checks:
+    name: 发布前全部质量检查
+    needs: source
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/fork-checks.yml
+    with:
+      ref: ${{ needs.source.outputs.commit-sha }}
 
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v4
+  build-and-push:
+    name: 发布双架构镜像与版本资产
+    needs: [source, checks]
+    env:
+      RELEASE_TAG: ${{ needs.source.outputs.tag }}
+      PRERELEASE: ${{ needs.source.outputs.prerelease }}
+      SOURCE_SHA: ${{ needs.source.outputs.commit-sha }}
+    permissions:
+      contents: write
+      packages: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ needs.source.outputs.tag }}
+      prerelease: ${{ needs.source.outputs.prerelease }}
+      commit-sha: ${{ needs.source.outputs.commit-sha }}
+      ghcr-image: ${{ steps.docker-meta.outputs.ghcr-image }}
+      dockerhub-digest: ${{ steps.image-digests.outputs.dockerhub-digest }}
+      ghcr-digest: ${{ steps.image-digests.outputs.ghcr-digest }}
+    steps:
+      - name: 检出已验证提交
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.source.outputs.commit-sha }}
+      - name: 配置 Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.x
+          cache: yarn
+
+      - name: 配置 Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: 登录 Docker Hub
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PASSWORD }}
 
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
+      - name: 登录 GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Generate Docker image metadata
+      - name: 生成镜像标签与元数据
         id: docker-meta
         run: |
-          TAG="${{ steps.release.outputs.tag }}"
+          TAG="$RELEASE_TAG"
           GHCR_IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "ghcr-image=${GHCR_IMAGE}" >> "$GITHUB_OUTPUT"
 
-          if [[ "${{ steps.release.outputs.prerelease }}" != "true" ]]; then
+          if [[ "$PRERELEASE" != "true" ]]; then
             {
               echo "tags<<EOF"
               echo "${DOCKER_IMAGE}:${TAG}"
@@ -142,9 +187,9 @@ jobs:
             } >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build and push Docker image
+      - name: 构建并推送双架构镜像
         id: docker-build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         timeout-minutes: 20
         with:
           context: .
@@ -154,13 +199,13 @@ jobs:
           cache-from: type=gha,scope=sub-web-docker,timeout=3m
           cache-to: type=gha,scope=sub-web-docker,mode=max,ignore-error=true,timeout=5m
 
-      - name: Inspect published image digests
+      - name: 核验双仓库镜像 Digest
         id: image-digests
         timeout-minutes: 5
         env:
           BUILD_DIGEST: ${{ steps.docker-build.outputs.digest }}
-          DOCKERHUB_REFERENCE: ${{ env.DOCKER_IMAGE }}:${{ steps.release.outputs.tag }}
-          GHCR_REFERENCE: ${{ steps.docker-meta.outputs.ghcr-image }}:${{ steps.release.outputs.tag }}
+          DOCKERHUB_REFERENCE: ${{ env.DOCKER_IMAGE }}:${{ needs.source.outputs.tag }}
+          GHCR_REFERENCE: ${{ steps.docker-meta.outputs.ghcr-image }}:${{ needs.source.outputs.tag }}
         run: |
           resolve_digest() {
             local reference="$1"
@@ -203,12 +248,12 @@ jobs:
           echo "Docker Hub：${DOCKERHUB_REFERENCE}@${DOCKERHUB_DIGEST}"
           echo "GHCR：${GHCR_REFERENCE}@${GHCR_DIGEST}"
 
-      - name: Install dependencies
+      - name: 安装依赖
         run: yarn install --frozen-lockfile
 
-      - name: Build release assets
+      - name: 构建版本资产
         run: |
-          TAG="${{ steps.release.outputs.tag }}"
+          TAG="$RELEASE_TAG"
           yarn build:subpath
           mkdir -p release-assets
           tar -czf "release-assets/sub-web-${TAG}-dist.tar.gz" -C dist .
@@ -217,13 +262,13 @@ jobs:
             sha256sum "sub-web-${TAG}-dist.tar.gz" > checksums.txt
           )
 
-      - name: Generate release notes
+      - name: 生成版本说明
         env:
           DOCKERHUB_DIGEST: ${{ steps.image-digests.outputs.dockerhub-digest }}
           GHCR_DIGEST: ${{ steps.image-digests.outputs.ghcr-digest }}
+          GHCR_IMAGE: ${{ steps.docker-meta.outputs.ghcr-image }}
         run: |
-          TAG="${{ steps.release.outputs.tag }}"
-          GHCR_IMAGE="${{ steps.docker-meta.outputs.ghcr-image }}"
+          TAG="$RELEASE_TAG"
 
           {
             echo "## 版本标签"
@@ -234,13 +279,13 @@ jobs:
             echo "- 发布时间: \`$(date -u '+%Y-%m-%d %H:%M:%S UTC')\`"
             echo "- 触发方式: \`${GITHUB_EVENT_NAME}\`"
             echo "- 工作流运行: [#${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
-            echo "- 提交: [${{ steps.source.outputs.commit-sha }}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${{ steps.source.outputs.commit-sha }})"
+            echo "- 提交: [${SOURCE_SHA}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${SOURCE_SHA})"
             echo
             echo "## Docker 镜像"
             echo
             echo "- Docker Hub: \`${DOCKER_IMAGE}:${TAG}@${DOCKERHUB_DIGEST}\`"
             echo "- GHCR: \`${GHCR_IMAGE}:${TAG}@${GHCR_DIGEST}\`"
-            if [[ "${{ steps.release.outputs.prerelease }}" != "true" ]]; then
+            if [[ "$PRERELEASE" != "true" ]]; then
               echo "- Docker Hub latest: \`${DOCKER_IMAGE}:latest\`"
               echo "- GHCR latest: \`${GHCR_IMAGE}:latest\`"
             fi
@@ -250,21 +295,21 @@ jobs:
             echo "- \`sub-web-${TAG}-dist.tar.gz\`: Vite 构建后的静态资源"
             echo "- \`checksums.txt\`: 构建产物 SHA256 校验值"
             echo
-            if [[ "${{ steps.release.outputs.prerelease }}" == "true" ]]; then
+            if [[ "$PRERELEASE" == "true" ]]; then
               echo "此版本为候选版本，不会更新 Docker \`latest\` 标签。"
             else
               echo "此版本为正式版本，已更新 Docker \`latest\` 标签。"
             fi
           } > release-notes.md
 
-      - name: Create or update GitHub Release
+      - name: 创建或更新 GitHub 版本
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ steps.release.outputs.tag }}"
+          TAG="$RELEASE_TAG"
 
-          RELEASE_ARGS=(--verify-tag --target "${{ steps.source.outputs.commit-sha }}" --title "sub-web ${TAG}" --notes-file release-notes.md)
-          if [[ "${{ steps.release.outputs.prerelease }}" == "true" ]]; then
+          RELEASE_ARGS=(--verify-tag --target "$SOURCE_SHA" --title "sub-web ${TAG}" --notes-file release-notes.md)
+          if [[ "$PRERELEASE" == "true" ]]; then
             RELEASE_ARGS+=(--prerelease --latest=false)
           else
             RELEASE_ARGS+=(--latest)
@@ -285,17 +330,17 @@ jobs:
           fi
 
   notify:
-    name: Telegram Release Notification
+    name: 发送最终 TG 汇总
     env:
       TELEGRAM_TO: ${{ secrets.TELEGRAM_TO }}
       TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-      RELEASE_TAG: ${{ needs.build-and-push.outputs.tag || inputs.tag || github.ref_name }}
-      SOURCE_SHA: ${{ needs.build-and-push.outputs.commit-sha }}
+      RELEASE_TAG: ${{ needs.source.outputs.tag || inputs.tag || github.ref_name }}
+      SOURCE_SHA: ${{ needs.source.outputs.commit-sha }}
       GHCR_IMAGE: ${{ needs.build-and-push.outputs.ghcr-image }}
       DOCKERHUB_DIGEST: ${{ needs.build-and-push.outputs.dockerhub-digest }}
       GHCR_DIGEST: ${{ needs.build-and-push.outputs.ghcr-digest }}
-    if: ${{ always() }}
-    needs: build-and-push
+    if: ${{ always() && needs.source.result != 'skipped' && github.repository == 'ADDGM/sub-web' }}
+    needs: [source, checks, build-and-push]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -303,7 +348,7 @@ jobs:
       - name: Telegram 通知
         if: ${{ env.TELEGRAM_TO != '' && env.TELEGRAM_TOKEN != '' }}
         continue-on-error: true
-        uses: appleboy/telegram-action@v1.0.1
+        uses: appleboy/telegram-action@221e6b684967abe813051ee4a37dd61770a83ad3 # v1.0.1
         with:
           to: ${{ env.TELEGRAM_TO }}
           token: ${{ env.TELEGRAM_TOKEN }}
@@ -312,7 +357,9 @@ jobs:
             *sub-web 发布报告*
 
             *工作流*: `${{ github.workflow }}`
-            *状态*: `${{ needs.build-and-push.result == 'failure' && '❌ 发布失败' || needs.build-and-push.result == 'cancelled' && '⚪ 发布取消' || needs.build-and-push.result == 'success' && '🚀 发布成功' || '⚠️ 发布未完成' }}`
+            *状态*: `${{ contains(needs.*.result, 'failure') && '❌ 检查或发布失败' || contains(needs.*.result, 'cancelled') && '⚪ 已取消' || needs.build-and-push.result == 'success' && '🚀 发布成功' || '⚠️ 发布未完成' }}`
+            *来源验证*: `${{ needs.source.result }}`
+            *全部质量检查*: `${{ needs.checks.result }}`
             *发布任务*: `${{ needs.build-and-push.result }}`
             *标签*: `${{ env.RELEASE_TAG }}`
             *类型*: `${{ needs.build-and-push.outputs.prerelease == 'true' && 'Release Candidate / Prerelease' || needs.build-and-push.outputs.prerelease == 'false' && 'Stable' || 'Unknown' }}`
@@ -327,7 +374,7 @@ jobs:
         if: ${{ env.TELEGRAM_TO == '' || env.TELEGRAM_TOKEN == '' }}
         run: |
           {
-            echo "### Telegram 通知已跳过"
+            echo '### Telegram 通知已跳过'
             echo
-            echo "未配置 TELEGRAM_TO 或 TELEGRAM_TOKEN。"
+            echo '未配置 TELEGRAM_TO 或 TELEGRAM_TOKEN。'
           } >> "$GITHUB_STEP_SUMMARY"

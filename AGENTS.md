@@ -1,15 +1,15 @@
 # AGENTS GUIDE
 
-Vue 2.7 + Vite 8 SPA with Element UI. Keep changes small, follow existing patterns, avoid refactors during fixes.
+Vue 3.5 + Vite 8 SPA with Element Plus. Keep changes small, follow existing patterns, avoid refactors during fixes.
 
 ## Quick Facts
 
-- Framework: Vue 2.7 (Options API)
+- Framework: Vue 3.5 (Options API)
 - Build tool: Vite 8
-- UI: Element UI 2
-- Router: Vue Router 3 (history mode, base from `import.meta.env.BASE_URL`)
+- UI: Element Plus 2
+- Router: Vue Router 4 (history mode, base from `import.meta.env.BASE_URL`)
 - Node: 24.x
-- Unit tests: Vitest 4.0 (Node environment, pure-function coverage)
+- Tests: Vitest 4.0 (Node environment, pure functions and subscription workflow regression)
 
 ## Commands
 
@@ -26,9 +26,12 @@ Vue 2.7 + Vite 8 SPA with Element UI. Keep changes small, follow existing patter
 
 ## CI / Workflows
 
-- **build.yml**: triggers on pushes and pull requests to `develop`, plus manual dispatch — runs `yarn install --frozen-lockfile` + `yarn lint` + `yarn test` + `yarn build:subpath`, then uploads `dist/` as artifact (7-day retention, missing files fail the job)
-- **workflow-lint.yml**: always reports on pushes and pull requests to `develop`, plus manual dispatch — runs the checksum-verified actionlint `1.7.12` binary without installing project dependencies or rebuilding the frontend
-- **docker-build-push.yml**: triggers on `v*` tags or manual dispatch with a `tag` input — builds and pushes multi-arch images (`linux/amd64`, `linux/arm64`) to Docker Hub and GHCR, then creates or updates a GitHub Release with a `dist` archive and checksum; release notes include publish time, trigger event, run number, and commit; existing releases have their notes updated and same-name assets replaced; `vX.Y.Z-rc.N` pushes only `<tag>` and creates a prerelease, while `vX.Y.Z` also pushes `latest` and creates the latest release
+- **fork-ci.yml — 持续集成**: pushes and pull requests to `develop`, plus manual dispatch from `develop`; calls shared checks and sends one final TG summary after all checks finish.
+- **fork-checks.yml — 共享质量检查**: reusable workflow only; runs parallel frontend (`yarn install --frozen-lockfile`, lint, test, subpath build), checksum-verified actionlint `1.7.12`, and Semgrep CE `1.178.0` with `p/ci`, `--error --strict`. `scripts/prepare-semgrep.py` projects Vue JavaScript into a temporary directory with source line numbers. SARIF, projected scripts, and dist artifacts retain for 7 days.
+- **fork-release.yml — 发布镜像与版本**: `v*` tags or manual dispatch from `develop` with an existing `tag`; verifies tag format, package version and ancestry in `origin/develop`, runs shared checks on the resolved SHA, then publishes dual-architecture images, verifies digests, and updates Release notes/assets. RC tags do not update `latest`; stable tags do. TG waits for source validation, checks and publishing, including failures.
+- Semgrep runs in a digest-pinned official container. SARIF locations map back to Vue sources before upload to GitHub Code scanning; only its job receives `security-events: write` (forwarded by the caller). Upload failure is tolerated; actual scan failures still block publishing.
+- Notifications use `TELEGRAM_TO` / `TELEGRAM_TOKEN`, no token permissions, and tolerate missing secrets or send failures. Hard cancellation may prevent notification. Third-party Actions use verified full commit SHAs with version comments.
+- GitHub defaults to `develop`; upstream `build.yml` and `docker-build-push.yml` must be disabled repository-wide before synchronizing `master`. Keep their upstream contents intact on `master`; review newly introduced upstream workflow paths before every push.
 - Required GitHub settings for Docker Hub publishing: repository variable `DOCKER_IMAGE` (for example `yourname/subweb`) and secrets `DOCKERHUB_USERNAME` / `DOCKERHUB_PASSWORD`; GHCR uses `GITHUB_TOKEN` with `packages: write`
 
 ## Branch & Release Workflow
@@ -55,13 +58,13 @@ src/
 │   ├── UrlParseDialog.vue       # URL parse dialog
 │   └── SvgIcon/index.vue        # SVG icon wrapper component
 ├── composables/
-│   ├── useSubscription.js       # URL building logic (makeUrl, buildBaseUrl, buildAdvancedParams)
+│   ├── useSubscription.js       # Shared URL generation/parsing rules and form defaults
 │   ├── useSubscriptionForm.js   # Reactive form state + addCustomParam + saveSubUrl
-│   └── useUrlParser.js          # Short-link expansion + URL-to-form parser (analyzeUrl, parseUrl)
+│   └── useGeneratedLinks.js     # Current long/short links and stale-request protection
 ├── services/
 │   ├── backendService.js        # BackendService.getBackendVersion()
-│   ├── shortUrlService.js       # ShortUrlService.generateShortUrl()
-│   └── configUploadService.js   # ConfigUploadService.uploadConfig(), handleUploadSuccess()
+│   ├── shortUrlService.js       # ShortUrlService.generateShortUrl(), resolveUrl()
+│   └── configUploadService.js   # ConfigUploadService.uploadConfig() → { url, copied }
 ├── config/
 │   ├── constants.js             # CONSTANTS (env-backed, DEFAULT_CLIENT_TYPE='clash')
 │   ├── client-types.js          # CLIENT_TYPES map (display label → target value)
@@ -71,12 +74,13 @@ src/
 │   ├── validators.js            # validateSubUrl → { valid, message } | validateForm → boolean
 │   ├── formatters.js            # formatVersion, formatErrorMessage, processSubUrl
 │   └── search.js                # Backend autocomplete search helper
-├── plugins/                     # Vue plugin registrations (element-ui, clipboard, axios, device)
+├── plugins/                     # App setup functions (element-plus, axios, device)
 └── icons/
-    ├── index.js                 # Registers SVG sprite
+    ├── index.js                 # Registers the SvgIcon component with the Vue app
     └── svg/                     # SVG source files (e.g., github.svg)
 services/                        # Docker Compose stack (subweb + myurls + redis)
 tests/
+├── subscription-workflows.test.mjs # Upstream workflow regressions run through Vitest
 ├── composables/                 # Subscription URL build/parse unit tests
 └── utils/                       # Validator, formatter, storage and search tests
 ```
@@ -93,21 +97,23 @@ All values read from `import.meta.env` with `VITE_` prefix. Key constants:
 
 ### `src/composables/useSubscriptionForm.js`
 
-Returns plain object merged into `data()` via spread. Form fields include: `sourceSubUrl`, `clientType`, `customBackend`, `remoteConfig`, `emoji`, `nodeList`, `sort`, `udp`, `tfo`, `scv`, `fdn`, `expand`, `appendType`, `insert`, `new_name`, `tpl.surge.doh`, `tpl.clash.doh`. Default mode is advanced (`advanced: "2"`).
+Returns plain object merged into `data()` via spread. Form fields include: `sourceSubUrl`, `clientType`, `customBackend`, `remoteConfig`, `userAgent`, `emoji`, `nodeList`, `sort`, `udp`, `tfo`, `scv`, `fdn`, `expand`, `appendType`, `insert`, `new_name`, `tpl.surge.doh`, `tpl.clash.doh`. Default mode is advanced (`advanced: "2"`).
 
 ### `src/composables/useSubscription.js`
 
-`makeUrl(form, advanced, processedSubUrl, currentBackend, customParams, needUdp)` — returns empty string on validation failure, otherwise builds full query string. Advanced mode adds remote config, include/exclude, filename, UDP, template, and custom params.
+`useSubscription(defaultBackend)` returns `makeUrl(form, advanced, customParams)`, `parseUrl(input)` and `normalizeBackendUrl(backend)`. Generation and parsing share parameter maps, including the fork's User-Agent field. Backend hostnames are normalized to `/sub?`; advanced mode retains repeated and empty custom values.
 
-### `src/composables/useUrlParser.js`
+`createSubscriptionForm()` gives each form independent defaults. New forms enable UDP; imported links preserve all three UDP states (`null`, `true`, `false`). Missing boolean options on import follow upstream semantics (`false`).
 
-`analyzeUrl(url)` — if the URL has a `target` query parameter, returns as-is; otherwise fetches and returns `response.url` (short-link expansion, requires CORS on short-link service).
+### Subscription import and generated links
 
-`parseUrl(url, form, customParams, onSuccess, onError)` — resets form defaults, parses known query params back into form fields, and places unknown params in `customParams`.
+`ShortUrlService.resolveUrl(input)` expands short links in the service layer. `parseUrl(input)` returns `{ success, form, customParams }` or `{ success: false, message }` without mutating current state. The page applies parsed state only on success.
+
+`useGeneratedLinks()` associates short links with the current long link, ignoring stale responses and errors. Regeneration invalidates the previous short link; editing the form alone does not regenerate it.
 
 ### `src/services/`
 
-All service classes are static methods. They take `$axios` as first argument (injected via plugin). Silent failures are acceptable for `getBackendVersion`. Upload response shape: `{ code: 0, data: { url }, msg }`. Short URL response shape: `{ Code: 1, ShortUrl, Message }`.
+Service classes expose static methods. Upload and short-link generation take `$axios` first (injected through `app.config.globalProperties`); short-link resolution uses fetch. Silent failures are acceptable for `getBackendVersion`. Upload validates `{ code: 0, data: { url }, msg }` and returns `{ url, copied }`; clipboard failure preserves the uploaded URL. Short URL response shape: `{ Code: 1, ShortUrl, Message }`.
 
 ### `src/utils/storage.js`
 
@@ -120,8 +126,8 @@ TTL stored inside the JSON value as `{ setTime, ttl, expire, value }`. `expire` 
 - Semicolons: none (`semi: 0`)
 - Vue component names: single-word allowed (`vue/multi-word-component-names: off`)
 - `no-console` / `no-debugger`: error in production, off in dev
-- ESLint extends: `plugin:vue/essential`, `eslint:recommended`
-- Parser: `@babel/eslint-parser` with `requireConfigFile: false`
+- ESLint extends: `plugin:vue/vue3-essential`, `eslint:recommended`, `plugin:prettier/recommended`
+- Parser options: `ecmaVersion: 'latest'`, `sourceType: 'module'`
 
 ## Imports & Modules
 
@@ -135,14 +141,14 @@ TTL stored inside the JSON value as `{ setTime, ttl, expire, value }`. `expire` 
 - Options API everywhere; do not introduce Composition API
 - Component structure: `<template>`, `<script>`, `<style>`
 - Reactive state in `data()`; derived state in `computed`
-- Composables spread via `...useSubscription()` / `...useUrlParser()` in `methods`
+- Composables spread via `...useSubscription(CONSTANTS.DEFAULT_BACKEND)` in `methods`
 - `useSubscriptionForm()` spread via `...subscriptionForm` in `data()`
 
 ## Icons
 
-- SVG sprites via `vite-plugin-svg-icons`; icon dirs: `src/icons/svg`
+- Local `SvgIcon` component registered by `setupIcons(app)`; Element Plus icons come from `@element-plus/icons-vue`
 - Usage: `<svg-icon icon-class="name" />`
-- Symbol ID format: `icon-[name]`
+- Dialogs use `v-model:visible`; Vue 3 lifecycle cleanup uses `beforeUnmount`
 
 ## Environment Variables
 
@@ -176,7 +182,7 @@ TTL stored inside the JSON value as `{ setTime, ttl, expire, value }`. `expire` 
 ## Frontend Safety
 
 - Avoid inline styles unless already present in nearby code
-- Prefer Element UI components and existing patterns
+- Prefer Element Plus components and existing patterns
 - Keep UI message strings consistent (mostly Chinese)
 
 ## Performance
@@ -196,14 +202,13 @@ export class BackendService {
 }
 
 // Composable (Options API style)
-export function useSubscription() {
-  return { makeUrl, buildBaseUrl, buildAdvancedParams }
+export function useSubscription(defaultBackend) {
+  return { makeUrl, parseUrl, normalizeBackendUrl }
 }
 
 // Spread composable into methods
 methods: {
-  ...useSubscription(),
-  ...useUrlParser()
+  ...useSubscription(CONSTANTS.DEFAULT_BACKEND)
 }
 
 // Spread form state into data()

@@ -6,7 +6,7 @@ module.exports = {
     es2021: true // 支持现代 JavaScript 语法（如可选链、空值合并等）
   },
   extends: [
-    'plugin:vue/essential',
+    'plugin:vue/vue3-essential',
     'eslint:recommended',
     'plugin:prettier/recommended' // ⚠️ 必须放在最后！用于关闭与 Prettier 冲突的 ESLint 格式规则
   ],

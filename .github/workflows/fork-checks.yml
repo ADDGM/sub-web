@@ -1,0 +1,125 @@
+name: 共享质量检查
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: 待验证的提交 SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 前端检查、测试与构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出待验证提交
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: 配置 Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.x
+          cache: yarn
+      - name: 安装依赖
+        run: yarn install --frozen-lockfile
+      - name: 检查代码规范
+        run: yarn lint
+      - name: 运行全部回归测试
+        run: yarn test
+      - name: 构建子路径产物
+        run: yarn build:subpath
+      - name: 写入构建来源
+        run: |
+          BUILD_INFO_DIR="$(dirname "$(find dist -name index.html -print -quit)")"
+          {
+            echo "event=${GITHUB_EVENT_NAME}"
+            echo "ref=${GITHUB_REF}"
+            echo "ref_name=${GITHUB_REF_NAME}"
+            echo "sha=$(git rev-parse HEAD)"
+            echo "run_id=${GITHUB_RUN_ID}"
+            echo "run_number=${GITHUB_RUN_NUMBER}"
+          } > "${BUILD_INFO_DIR}/build-info.txt"
+      - name: 保存构建产物
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dist-node24.x
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  actionlint:
+    name: 工作流语法检查
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 检出待验证提交
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: 下载并校验 actionlint
+        id: get-actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          ARCHIVE="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location \
+            --output "$ARCHIVE" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  ${ARCHIVE}" | sha256sum --check -
+          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP" actionlint
+          echo "executable=$RUNNER_TEMP/actionlint" >> "$GITHUB_OUTPUT"
+      - name: 检查全部工作流
+        env:
+          ACTIONLINT: ${{ steps.get-actionlint.outputs.executable }}
+        run: '"$ACTIONLINT" -color'
+
+  semgrep:
+    name: Semgrep 安全扫描
+    permissions:
+      contents: read
+      security-events: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: semgrep/semgrep:1.178.0@sha256:32e459968daabe7ab86968184a29109b9564aa00392401156f9788452b42786b
+    steps:
+      - name: 检出待验证提交
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: 准备 Vue 组件脚本
+        run: python scripts/prepare-semgrep.py semgrep-vue
+      - name: 扫描代码与工作流
+        run: >-
+          semgrep scan --oss-only --config p/ci --error --strict
+          --metrics off --disable-version-check
+          --sarif-output semgrep.sarif
+          src scripts .github/workflows Dockerfile semgrep-vue
+      - name: 将报告位置映射回 Vue 源文件
+        id: report
+        if: ${{ always() && hashFiles('semgrep.sarif') != '' }}
+        run: python scripts/prepare-semgrep.py semgrep-vue --sarif semgrep.sarif
+      - name: 上传至 GitHub 代码扫描
+        if: ${{ always() && steps.report.outcome == 'success' }}
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+      - name: 保存安全扫描报告
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semgrep-report
+          path: |
+            semgrep.sarif
+            semgrep-vue/
+          retention-days: 7
+          if-no-files-found: warn

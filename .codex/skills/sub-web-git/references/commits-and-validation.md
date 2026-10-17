@@ -64,10 +64,10 @@ Run `git diff --cached` after staging and before requesting final commit confirm
 Match validation to the changed files:
 
 - Skill-only or documentation-only changes: run the skill validator or another focused format check; do not run the application build without a reason.
-- `src/`, `public/`, build scripts, or Vite configuration: run `yarn lint` and `yarn build:subpath`.
-- `.github/workflows/build.yml`: inspect the full YAML and shell blocks, then run `yarn lint` and `yarn build:subpath` when project build behavior is affected.
-- `.github/workflows/docker-build-push.yml`: inspect the full YAML, tag parsing, Docker tags, release assets, and shell blocks; run `yarn lint` and `yarn build:subpath` when release assets or build behavior is affected.
-- `package.json` or `yarn.lock`: run `yarn install --frozen-lockfile` when dependency integrity changed, followed by `yarn lint` and `yarn build:subpath`.
+- `src/`, `public/`, build scripts, or Vite configuration: run `yarn lint`, `yarn test`, and `yarn build:subpath`.
+- `.github/workflows/fork-ci.yml`: inspect the full YAML and shell blocks, then run `yarn lint`, `yarn test`, and `yarn build:subpath` when project build behavior is affected.
+- `.github/workflows/fork-release.yml`: inspect the full YAML, tag parsing, Docker tags, release assets, and shell blocks; run `yarn lint`, `yarn test`, and `yarn build:subpath` when release assets or build behavior is affected.
+- `package.json` or `yarn.lock`: run `yarn install --frozen-lockfile` when dependency integrity changed, followed by `yarn lint`, `yarn test`, and `yarn build:subpath`.
 
 `yarn lint` is the read-only validation command. Use a separate explicit ESLint command with `--fix` only when intentionally repairing formatting.
 
@@ -75,7 +75,9 @@ Match validation to the changed files:
 
 Treat the checked-in workflows as authoritative. At the time this skill was updated:
 
-- `.github/workflows/build.yml` runs on pushes and pull requests targeting `develop`.
+- `.github/workflows/fork-ci.yml` runs on pushes and pull requests targeting `develop`.
 - CI installs with `yarn install --frozen-lockfile`.
 - CI runs `yarn lint`, `yarn test`, and `yarn build:subpath`.
+- `.github/workflows/fork-checks.yml` supplies the shared frontend, actionlint and Semgrep checks to both CI and release. Check workflow syntax with actionlint; review `needs`, permissions, source SHA, failure handling and final TG ordering.
+- Semgrep CE `1.178.0` uses public `p/ci` rules and `--error --strict`; `scripts/prepare-semgrep.py` supplies JavaScript copies of Vue scripts. Windows local scans require UTF-8 Python handling; an existing Semgrep login may add Pro rules unavailable to the anonymous CI job. Record actual rules and parse errors, not only the findings count.
 - GitHub Actions remains the final authority for workflow behavior that cannot be reproduced locally.
