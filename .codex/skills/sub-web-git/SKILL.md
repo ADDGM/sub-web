@@ -23,7 +23,7 @@ Read only the reference needed for the current task:
 - Expect `upstream` to point to `https://github.com/CareyWang/sub-web.git`.
 - Use Yarn with Node `24.x`.
 - Treat `yarn lint`, `yarn test`, and `yarn build:subpath` as the frontend checks; CI additionally runs actionlint and Semgrep.
-- Treat `.github/workflows/fork-ci.yml`, `fork-checks.yml`, and `fork-release.yml` as authoritative when documented behavior differs from the repository.
+- Treat `.github/workflows/subweb-ci.yml`, `subweb-quality.yml`, and `subweb-release.yml` as authoritative when documented behavior differs from the repository.
 - Keep the GitHub default branch on `develop` and upstream workflows disabled repository-wide. Review new upstream workflow paths before pushing `master`; default-branch selection alone does not prevent their execution.
 - Keep `dist/`, `node_modules/`, `.env.local`, and `.env.*.local` out of commits.
 

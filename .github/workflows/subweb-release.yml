@@ -1,4 +1,4 @@
-name: 发布镜像与版本
+name: 镜像与版本发布
 
 on:
   push:
@@ -112,7 +112,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: ./.github/workflows/fork-checks.yml
+    uses: ./.github/workflows/subweb-quality.yml
     with:
       ref: ${{ needs.source.outputs.commit-sha }}
 

@@ -8,11 +8,11 @@ Status: implemented
 
 ## Decision
 
-`master` 保持上游原文；自有功能只在 `develop` 维护。仓库默认分支使用 `develop`，并在 GitHub 仓库级停用上游的两条工作流。自有文件采用独立路径，避免同路径工作流跨分支共享启停状态。
+`master` 保持上游原文；自有功能只在 `develop` 维护。仓库默认分支使用 `develop`，并在 GitHub 仓库级停用上游的两条工作流。自有文件采用 `subweb-` 项目前缀并按职责命名，避免同路径工作流跨分支共享启停状态。
 
-- [持续集成](../../../../.github/workflows/fork-ci.yml) 监听 `develop` 的 Push、PR 和手动触发，调用共享检查；`notify` 等调用完成后发送一次 TG 汇总。
-- [共享质量检查](../../../../.github/workflows/fork-checks.yml) 只响应 `workflow_call`，并行执行前端检查、actionlint 和 Semgrep；检查目标以调用方传入的 SHA 固定。前端检查为冻结安装、lint、76 项单测和子路径构建。
-- [发布镜像与版本](../../../../.github/workflows/fork-release.yml) 先验证标签、包版本及 `origin/develop` 祖先关系，再在同一 SHA 上执行所有检查，成功后发布。最终 `notify` 依赖来源验证、共享检查、镜像与 Release 三部分；失败和可调度的取消结果也汇总。
+- [持续集成](../../../../.github/workflows/subweb-ci.yml) 监听 `develop` 的 Push、PR 和手动触发，调用共享检查；`notify` 等调用完成后发送一次 TG 汇总。
+- [共享质量检查](../../../../.github/workflows/subweb-quality.yml) 只响应 `workflow_call`，并行执行前端检查、actionlint 和 Semgrep；检查目标以调用方传入的 SHA 固定。前端检查为冻结安装、lint、76 项单测和子路径构建。
+- [镜像与版本发布](../../../../.github/workflows/subweb-release.yml) 先验证标签、包版本及 `origin/develop` 祖先关系，再在同一 SHA 上执行所有检查，成功后发布。最终 `notify` 依赖来源验证、共享检查、镜像与 Release 三部分；失败和可调度的取消结果也汇总。
 - 第三方 Action 固定官方同版本的完整提交 SHA，旁注版本便于升级。`run` 使用环境变量传递工作流表达式，避免直接插入 Shell。
 - 通知沿用 `TELEGRAM_TO` / `TELEGRAM_TOKEN`，空权限、缺密钥跳过、发送失败不改变主结果；外部 fork PR 通常没有密钥。强制取消和未启动的运行可能无法发送通知。
 - 保留双架构、RC/stable、双仓库 Digest、缓存超时与导出容错、Release 资产及覆盖更新语义。此改造不发版，也不改变包版本 `0.1.6`。

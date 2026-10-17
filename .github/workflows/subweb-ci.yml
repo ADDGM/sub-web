@@ -21,7 +21,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: ./.github/workflows/fork-checks.yml
+    uses: ./.github/workflows/subweb-quality.yml
     with:
       ref: ${{ github.sha }}
 

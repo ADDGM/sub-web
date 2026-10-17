@@ -216,9 +216,9 @@ GitHub 默认分支使用 `develop`。自有工作流采用独立文件名，新
 
 | 文件 | Actions 名称 | 执行时机与职责 |
 | --- | --- | --- |
-| `fork-ci.yml` | 持续集成 | `develop` 的 Push、PR 和手动运行；全部检查结束后发送一次 TG 汇总 |
-| `fork-checks.yml` | 共享质量检查 | 由 CI 与发布调用；并行执行前端检查、actionlint 和 Semgrep |
-| `fork-release.yml` | 发布镜像与版本 | `v*` 标签或从 `develop` 手动运行；验证来源、全部检查通过后发布，最后发送一次 TG 汇总 |
+| `subweb-ci.yml` | 持续集成 | `develop` 的 Push、PR 和手动运行；全部检查结束后发送一次 TG 汇总 |
+| `subweb-quality.yml` | 共享质量检查 | 由 CI 与发布调用；并行执行前端检查、actionlint 和 Semgrep |
+| `subweb-release.yml` | 镜像与版本发布 | `v*` 标签或从 `develop` 手动运行；验证来源、全部检查通过后发布，最后发送一次 TG 汇总 |
 
 首次启用时，先在仓库 Actions 页面停用上游的 `build.yml` 和 `docker-build-push.yml`，再推送自有工作流到 `develop`，最后将默认分支改为 `develop`。同名工作流的启停状态会跨分支共享，因此自有工作流不复用上游文件名。`master` 保留上游工作流原文，仓库级停用负责阻止它们运行。
 
@@ -269,7 +269,7 @@ git push origin v0.1.0
 
 Docker 发布由 `v*` 标签触发，并同时推送到 Docker Hub 与 GitHub Container Registry（GHCR）。工作流会校验标签格式，只接受 `vX.Y.Z` 或 `vX.Y.Z-rc.N`；候选版本不会更新 `latest`。发布成功后，工作流会创建或更新 GitHub Release，上传 `dist` 静态资源压缩包和 SHA256 校验文件；如果 Release 已存在，会更新说明并覆盖同名资产。Release 说明会记录发布时间、触发方式、工作流运行编号和提交，便于确认重复运行是否生效。候选标签会创建 prerelease，正式标签会创建 latest release。仓库需要配置变量 `DOCKER_IMAGE=xxxxx/subweb`，以及密钥 `DOCKERHUB_USERNAME`、`DOCKERHUB_PASSWORD`；GHCR 使用 GitHub Actions 自动提供的 `GITHUB_TOKEN`，不需要额外密钥。GHCR 镜像名为 `ghcr.io/xxxxx/sub-web`。
 
-如果标签已经推送，也可以从 Actions 页面手动运行「发布镜像与版本」，选择 `develop`，输入已存在的标签名补建 GitHub Release。标签提交必须已包含在远端 `develop` 中，且包版本匹配；检查与发布使用同一固定提交。旧标签如果没有本次新增的检查脚本，不能直接使用新入口重建，应为同步后的 `develop` 创建新版本。
+如果标签已经推送，也可以从 Actions 页面手动运行「镜像与版本发布」，选择 `develop`，输入已存在的标签名补建 GitHub Release。标签提交必须已包含在远端 `develop` 中，且包版本匹配；检查与发布使用同一固定提交。旧标签如果没有本次新增的检查脚本，不能直接使用新入口重建，应为同步后的 `develop` 创建新版本。
 
 Semgrep 固定使用官方 `1.178.0` 容器及镜像 Digest，执行 Community Engine 和 `p/ci` 规则集；发现问题、解析失败或下载规则失败都会阻止发布。它不需要 Semgrep 账号或 token，规则集会随官方更新。Vue 原生解析已移除，因此先运行 `python scripts/prepare-semgrep.py <空临时目录>`，再把该目录和 `src scripts .github/workflows Dockerfile` 一起交给 `semgrep scan --oss-only --config p/ci --error --strict --metrics off --disable-version-check`。组件副本保留源行号和相对文件名，`*.vue.js` 对应同名 Vue 源文件；模板只参与通用文本规则，不宣称模板语义或跨文件数据流覆盖。
 
