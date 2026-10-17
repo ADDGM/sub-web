@@ -31,5 +31,10 @@ mise
 .spec-workflow/
 .serena/
 .playwright-mcp/
-.agents/
 .zcf
+
+.projectmem/events.jsonl
+.projectmem/watch.pid
+.projectmem/watch.log
+.projectmem/structure.json
+.projectmem/.current_issue
